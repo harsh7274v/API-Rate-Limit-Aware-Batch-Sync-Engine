@@ -2,10 +2,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from typing import Any, Protocol
+from urllib.parse import urlparse
 
 import httpx
 
 from batch_sync.models import BatchResult, ItemFailure, SyncItem
+
+
+def _is_local_url(url: str) -> bool:
+    host = urlparse(url).hostname
+    return host in {"127.0.0.1", "localhost", "::1"}
 
 
 class BatchTransport(Protocol):
@@ -104,7 +110,10 @@ class HttpxBatchTransport:
         idempotency_key: str | None = None,
     ) -> BatchResult:
         if self._client is None:
-            self._client = httpx.AsyncClient(timeout=self._timeout_seconds)
+            self._client = httpx.AsyncClient(
+                timeout=self._timeout_seconds,
+                trust_env=not _is_local_url(self._endpoint_url),
+            )
 
         request_headers = dict(self._headers)
         if idempotency_key is not None:
